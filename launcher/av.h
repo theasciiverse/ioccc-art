@@ -52,8 +52,21 @@ long long av_now(void);
  * Forks a child that runs fn(arg) and exits with its result. With in, the
  * child's stdin is a pipe and *in its write end, else /dev/null; with out,
  * its stdout is a pipe and *out the read end, else the terminal.
+ * Windows has no fork(): there the child is this program started again
+ * with AV_CHILD and token as its arguments (fn and arg are not used), and
+ * main() hands token to the child's code when av_child_wanted() says so;
+ * a child without out draws on the console itself.
  */
-pid_t av_spawn(int (*fn)(void *), void *arg, int *in, int *out);
+pid_t av_spawn(int (*fn)(void *), void *arg, const char *token, int *in,
+    int *out);
+/* true once the child has ended by itself (then it needs no av_reap) */
+int av_exited(pid_t pid);
+#define AV_CHILD "--av-child"
+#define AV_CHILD_W L"--av-child"
+#ifdef _WIN32
+/* the token when this process is a child (argv: AV_CHILD token), else NULL */
+const char *av_child_wanted(int argc, char **argv);
+#endif
 /* in a child: the launcher's pid, to notice when it is gone */
 extern pid_t av_parent;
 /* kills a child and waits for it */

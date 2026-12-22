@@ -30,8 +30,22 @@ round and round. A child does not outlive the launcher: on Linux it is
 killed with it (`PR_SET_PDEATHSIG`); the fluid child dies on its broken
 pipe; the chaos child notices its parent is gone at its next key read.
 The entries' error output goes to /dev/null so it cannot land on the
-picture. No Windows build: the launcher needs `fork()`, pipes and
-termios.
+picture.
+
+On Windows (x64 and ARM64, since v2026.10.07-av.2) `launcher/av_win.c`
+takes the place of `av.c`, with the same interface (`av.h`): the console
+in raw mode (no line editing or echo, Ctrl+C a key like any other) with
+VT output in UTF-8, so the same escape sequences draw; a resize is seen
+by comparing the console's size, there being no SIGWINCH. Windows has no
+`fork()`, so a child is the program started again as `<exe> --av-child
+<token>` (the token says which entry: `m` or `c` for the fluid's black
+and white or colour version, the object's name or file for chaos), with
+its stdin and stdout pipes turned into C file descriptors so `fluid.c`
+and `chaos.c` read and write them as on Unix. `av_spawn()` takes the
+token on every system (Unix ignores it), and `av_exited()` replaces the
+`waitpid()` chaos.c called. The children are in a job object that kills
+them when the launcher's handle to it closes, as `PR_SET_PDEATHSIG` does
+on Linux.
 
 ## ascii-fluid (2012/endoh1)
 
@@ -77,12 +91,26 @@ termios.
   cube, pyramid, desk, X-wing and IOCCC letters, 15 to 25 seconds each.
   `-t`, `-l` and names work as for ascii-fluid; a data file of your own
   in the entry's format can be named too.
+- Windows has no curses: there `launcher/win/curses.h` stands in for
+  `<curses.h>`, declaring only the calls chaos makes, and
+  `launcher/chaos_win.c` takes the place of `chaos_curses.c`. It keeps
+  the 79x24 field in memory and draws it centred with the VT sequences
+  ncurses would send, all of it at each `refresh()`, blanking the screen
+  first when the console's size changed; `getch()` reads the launcher's
+  pipe, waiting as long as `halfdelay()` said, and ends chaos when the
+  pipe does; the data file comes through a temporary file that is deleted
+  when closed, Windows having no `fmemopen()`. The entry itself is
+  compiled unchanged, as on Unix.
 
 ## Packaging
 
 - `asciiverse/build.sh` builds both into `out/` with the compiler,
   flags and curses library from the environment; `asciiverse/package.sh`
   packs one archive per title, `dist/<id>-<target>.tar.gz`, with
-  `NOTICE` and `LICENSE`; `.github/workflows/release.yml` builds static
-  Linux in Alpine (x86_64, aarch64) and macOS (x86_64, arm64) on a tag.
+  `NOTICE` and `LICENSE` (a `.zip` with `<id>.exe` on Windows);
+  `.github/workflows/release.yml` builds static Linux in Alpine (x86_64,
+  aarch64), macOS (x86_64, arm64) and static Windows in MSYS2 (x64 with
+  UCRT64 gcc, ARM64 with CLANGARM64 clang, `<arch>-pc-windows-gnu`) on a
+  tag. On Windows `asciiverse/build.sh` picks `av_win.c`,
+  `chaos_win.c` and `launcher/win` by the compiler's `-dumpmachine`.
 - `asciiverse/record-preview.sh` records each title's catalog preview.

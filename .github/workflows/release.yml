@@ -1,14 +1,16 @@
 # Builds the IOCCC art titles for the Asciiverse catalog: ascii-fluid and
 # ioccc-chaos, each its own catalog title with its own archive per target,
-# <id>-<target>.tar.gz, plus one SHA256SUMS file for both, attached to a
+# <id>-<target>.tar.gz (.zip on Windows), plus one SHA256SUMS file for both, attached to a
 # GitHub release (hub/catalog/SCHEMA.md, release.source = "github"). Runs
 # on a pushed tag of ours (v<date of the IOCCC source>-av.<n>), or by hand
 # for an existing tag.
 #
 # Linux builds run in Alpine and link ncurses statically, so the binaries
 # carry the -musl triple av looks for first and need no libncurses on the
-# player's machine. macOS links the system ncurses. No Windows build: the
-# launcher runs each entry in a forked child behind pipes and termios.
+# player's machine. macOS links the system ncurses. Windows x64 and ARM64
+# in MSYS2 (UCRT64 gcc, CLANGARM64 clang), static: the launcher there is
+# launcher/av_win.c (the console in VT mode, children started again from
+# the same program) and chaos draws through launcher/chaos_win.c.
 
 name: release
 
@@ -82,8 +84,47 @@ jobs:
           name: ${{ matrix.target }}
           path: dist/*
 
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-pc-windows-gnu, runner: windows-2025, sys: UCRT64, pkg: mingw-w64-ucrt-x86_64, cc: gcc }
+          - { target: aarch64-pc-windows-gnu, runner: windows-11-arm, sys: CLANGARM64, pkg: mingw-w64-clang-aarch64, cc: clang }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - run: git config --global core.autocrlf false
+        shell: pwsh
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.sys }}
+          update: false
+          install: zip ${{ matrix.pkg }}-${{ matrix.cc }}
+
+      - name: Build and package
+        env:
+          CC: ${{ matrix.cc }}
+        run: |
+          LDFLAGS="-static -s" asciiverse/build.sh
+          out/ascii-fluid.exe -l && out/ioccc-chaos.exe -l
+          objdump -p out/ascii-fluid.exe | sed -n 's/^[[:space:]]*DLL Name: /  /p'
+          asciiverse/package.sh ${{ matrix.target }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+
   release:
-    needs: [linux, macos]
+    needs: [linux, macos, windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4

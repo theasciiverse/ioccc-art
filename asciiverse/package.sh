@@ -11,7 +11,13 @@ mkdir -p dist
 for id in ascii-fluid ioccc-chaos; do
 	stage="stage/$id"
 	rm -rf "$stage" && mkdir -p "$stage"
-	cp "out/$id" NOTICE LICENSE "$stage/"
-	tar -czf "dist/$id-$target.tar.gz" -C "$stage" .
+	case $target in
+	*windows*)
+		cp "out/$id.exe" NOTICE LICENSE "$stage/"
+		(cd "$stage" && zip -q "../../dist/$id-$target.zip" *) ;;
+	*)
+		cp "out/$id" NOTICE LICENSE "$stage/"
+		tar -czf "dist/$id-$target.tar.gz" -C "$stage" . ;;
+	esac
 done
 ls dist

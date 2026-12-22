@@ -23,7 +23,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #include "chaos-scenes.h"
@@ -75,7 +74,7 @@ child(void *arg)
 static int
 play(const struct av_scene *sc, int seconds)
 {
-	int in, ready, quit = 0, status;
+	int in, ready, quit = 0;
 	long long start = av_now(), end = start + (long long)seconds * 1000;
 	long long next = start + TICK;
 	unsigned long tick = 0;
@@ -87,7 +86,7 @@ play(const struct av_scene *sc, int seconds)
 			look = &looks[i];
 	/* CAN ends any escape sequence the last child left half written */
 	av_puts("\030\033[0m\033[2J");
-	if ((pid = av_spawn(child, (void *)sc, &in, NULL)) < 0)
+	if ((pid = av_spawn(child, (void *)sc, sc->name, &in, NULL)) < 0)
 		return 1;
 	if (look && write(in, look->setup, strlen(look->setup)) < 0)
 		quit = 0;
@@ -110,7 +109,7 @@ play(const struct av_scene *sc, int seconds)
 		if (av_stopped())
 			quit = 1;
 		(void)av_resized();	/* the child's curses follows it */
-		if (waitpid(pid, &status, WNOHANG) == pid) {
+		if (av_exited(pid)) {
 			/* the entry gave up (a bad data file): next object */
 			pid = -1;
 			break;
@@ -136,6 +135,21 @@ main(int argc, char **argv)
 	struct av_scene *list;
 	size_t n = 0;
 
+#ifdef _WIN32
+	{
+		/* a child (av_spawn): a built-in object's name or a file */
+		const char *token = av_child_wanted(argc, argv);
+		if (token != NULL) {
+			static struct av_scene file;
+			for (size_t k = 0; k < NSCENES; k++)
+				if (strcmp(token, av_scenes[k].name) == 0)
+					return child((void *)&av_scenes[k]);
+			if (!av_load(&file, token, 30))
+				return 1;
+			return child(&file);
+		}
+	}
+#endif
 	while ((c = getopt(argc, argv, "t:l")) != -1) {
 		switch (c) {
 		case 't':

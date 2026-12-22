@@ -204,7 +204,7 @@ play(const struct av_scene *sc, int mono, int seconds)
 	int in, out, ready, quit = 0;
 	size_t sent = 0;
 	long long end = av_now() + (long long)seconds * 1000;
-	pid_t pid = av_spawn(child, &r, &in, &out);
+	pid_t pid = av_spawn(child, &r, mono ? "m" : "c", &in, &out);
 
 	if (pid < 0)
 		return 1;
@@ -263,6 +263,16 @@ main(int argc, char **argv)
 	struct av_scene *list;
 	size_t n = 0;
 
+#ifdef _WIN32
+	{
+		/* a child (av_spawn): "m" the black and white entry, else colour */
+		const char *token = av_child_wanted(argc, argv);
+		if (token != NULL) {
+			struct run r = { NULL, token[0] == 'm' };
+			return child(&r);
+		}
+	}
+#endif
 	while ((c = getopt(argc, argv, "mt:l")) != -1) {
 		switch (c) {
 		case 'm':

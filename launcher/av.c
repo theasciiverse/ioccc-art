@@ -186,11 +186,12 @@ av_wait(int fd, int ms, int *ready)
 }
 
 pid_t
-av_spawn(int (*fn)(void *), void *arg, int *in, int *out)
+av_spawn(int (*fn)(void *), void *arg, const char *token, int *in, int *out)
 {
 	int ip[2] = { -1, -1 }, op[2] = { -1, -1 };
 	pid_t pid;
 
+	(void)token;	/* for Windows (av_win.c) */
 	if ((in && pipe(ip) < 0) || (out && pipe(op) < 0))
 		return -1;
 	av_parent = getpid();
@@ -242,6 +243,14 @@ av_spawn(int (*fn)(void *), void *arg, int *in, int *out)
 		*out = op[0];
 	}
 	return pid;
+}
+
+int
+av_exited(pid_t pid)
+{
+	int status;
+
+	return pid > 0 && waitpid(pid, &status, WNOHANG) == pid;
 }
 
 void
